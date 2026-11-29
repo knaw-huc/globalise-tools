@@ -8,7 +8,7 @@ class CreatorFactory:
         self.script_paths = script_paths
         self.commit_id = commit_id
 
-    def creator(self, label: str) -> dict[str, str]:
+    def creator(self, label: str) -> dict[str, Any]:
         ts = datetime.today().isoformat()
         return {
             "type": "DigitalMachineEvent",
@@ -24,9 +24,9 @@ class CreatorFactory:
 
     def generator(self) -> dict[str, str]:
         return {
-            "id": f"https://github.com/knaw-huc/globalise-tools/blob/{self.commit_id}/{self.script_path}",
+            "id": f"https://github.com/knaw-huc/globalise-tools/blob/{self.commit_id}/{self.script_paths[0]}",
             "type": "Software",
-            "name": self.script_path
+            "name": self.script_paths[0]
         }
 
     def _used_software_or_firmware(self):
