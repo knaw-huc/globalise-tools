@@ -1,6 +1,6 @@
 from datetime import datetime
 
-GLOBALISE_TEAM = "https://globalise.huygens.knaw.nl/team/"
+GLOBALISE_TEAM = "https://id.globalise.nl/team/"
 
 
 class CreatorFactory:

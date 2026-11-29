@@ -36,8 +36,6 @@ from globalise_tools.logger_tools import log_writing_file, log_reading_file
 from globalise_tools.model import ImageData, Offset
 from globalise_tools.tools import inv_nr_sort_key
 
-GLOBALISE_TEAM = "https://globalise.huygens.knaw.nl/team/"
-
 THIS_SCRIPT_PATH = "scripts/" + os.path.basename(__file__)
 
 counter = Value('i', 0)
