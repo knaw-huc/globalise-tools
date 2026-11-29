@@ -393,7 +393,6 @@ class XMIProcessor:
         return {
             "@context": [
                 "https://linked.art/ns/v1/linked-art.json",
-                "https://ns.huc.knaw.nl/globalise.jsonld",
                 "https://id.globalise.nl/hdl:20.500.14722/contexts/globalise.json",
                 "http://www.w3.org/ns/anno.jsonld",  # after linked-art because it also defines "created"
                 context_addition

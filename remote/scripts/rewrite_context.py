@@ -8,7 +8,6 @@ MAPPING = {
     "http://iiif.io/api/presentation/3/context.json": f"{FILE_PREFIX}/context.json",
     "http://www.w3.org/ns/anno.jsonld": f"{FILE_PREFIX}/anno.jsonld",
     "https://linked.art/ns/v1/linked-art.json": f"{FILE_PREFIX}/linked-art.json",
-    "https://ns.huc.knaw.nl/globalise.jsonld": f"{FILE_PREFIX}/globalise.jsonld",
     "https://id.globalise.nl/hdl:20.500.14722/contexts/globalise.json": f"{FILE_PREFIX}/globalise.json",
 }
 
