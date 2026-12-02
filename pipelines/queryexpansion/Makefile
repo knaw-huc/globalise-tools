@@ -72,7 +72,7 @@ links-proycon-pollux:
 dist: kweepeer-globalise.tar.gz
 
 kweepeer-globalise.tar.gz:
-	tar -cvzf $@ production.config.toml int_historisch_lexicon_variants.tsv globalise-embeddings.fifu
+	tar -cvzf $@ production.config.toml int_historisch_lexicon_variants.tsv globalize-embeddings.fifu
 
 .PHONY: dist-upload
 dist-upload: kweepeer-globalise.tar.gz
