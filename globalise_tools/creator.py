@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 GLOBALISE_TEAM = "https://id.globalise.nl/team/"
 
