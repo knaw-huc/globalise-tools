@@ -5,16 +5,14 @@ import json
 import os
 import re
 import sys
-import globalise_tools.io_tools as rw
-
 from argparse import Namespace
 from dataclasses import dataclass, field
+
 from loguru import logger
-from typing import Any, NamedTuple
 
 # See https://github.com/globalise-huygens/glob-portal-infomodel/issues/59
 # based on https://github.com/globalise-huygens/document-view-sandbox/blob/main/scripts/insert_entity_links.py
-
+# deprecated: use globalise-ktools instead
 CSV_PATH = os.path.join(
     os.path.dirname(__file__),
     "..",
@@ -85,18 +83,20 @@ class EntityTarget:
 class SimilarityStatus:
     id: str
     label: str
-    target: EntityTarget | TimeSpan
+    target: EntityTarget | TimeSpan | None = None
     assigned_by: AttributeAssignment = field(default_factory=AttributeAssignment)
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "id": self.id,
             "type": "SimilarityStatus",
             "_label": self.label,
-            "ascribes_similarity_target": self.target.to_dict(),
             "ascribes_similarity_relation": "la:equivalent",
             "assigned_by": self.assigned_by.to_dict(),
         }
+        if self.target:
+            d["ascribes_similarity_target"] = self.target.to_dict()
+        return d
 
 
 # ClassificatoryStatus --> ZP12_ascribes_classification
