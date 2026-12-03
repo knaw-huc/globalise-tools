@@ -243,7 +243,11 @@ class XMIProcessor:
 
     def _as_web_annotation(self, feature_structure: FeatureStructure, body, is_entity_annotation: bool = True) -> dict[
         str, Any]:
-        anno_id = self._annotation_id(feature_structure.xmiID)
+        if is_entity_annotation:
+            ap_type = uf.AnnotationPageType.ENTITIES
+        else:
+            ap_type = uf.AnnotationPageType.EVENTS
+        anno_id = self._annotation_id(feature_structure.xmiID, ap_type)
         original_fs = feature_structure
         if feature_structure['begin'] is None:
             feature_structure = feature_structure['target']
@@ -794,7 +798,7 @@ class XMIProcessor:
         target2_num = argument_annotation_uri.split(':')[-1]
         return {
             "@context": "http://www.w3.org/ns/anno.jsonld",
-            "id": self._annotation_id(f"{target1_num}-{target2_num}"),
+            "id": self._annotation_id(f"{target1_num}-{target2_num}", uf.AnnotationPageType.EVENTS),
             "type": "Annotation",
             "generated": datetime.today().isoformat(),
             "generator": self.creator_factory.generator(),
@@ -913,7 +917,7 @@ class XMIProcessor:
         end = entity_annotation["target"][0]['selector'][1]['end']
         normalized_entity_name = re.sub(r"[^a-z0-9]+", "_", raw_entity_name.lower()).strip("_")
         entity_annotation_id = entity_annotation['id']
-        annotation_id = self._annotation_id(uuid.uuid4())
+        annotation_id = self._annotation_id(uuid.uuid4(), uf.AnnotationPageType.ENTITIES)
         entity_id = self._entity_id(start, end, normalized_entity_name)
         return {
             "@context": [
@@ -945,7 +949,7 @@ class XMIProcessor:
             event_linking_annotation_ids = []
         if event_argument_annotation_ids is None:
             event_argument_annotation_ids = []
-        annotation_id = self._annotation_id(uuid.uuid4())
+        annotation_id = self._annotation_id(uuid.uuid4(), uf.AnnotationPageType.EVENTS)
         raw_event_name = event_predicate_annotation["target"][0]['selector'][0]['exact']
         normalized_event_name = re.sub(r"[^a-z0-9]+", "_", raw_event_name.lower()).strip("_")
         event_id = self._event_id(f"{normalized_event_name}:{event_annotation.xmiID}")
@@ -1023,8 +1027,8 @@ class XMIProcessor:
             web_anno['body']['hasTime'] = time_args
         return web_anno
 
-    def _annotation_id(self, extra_id: object) -> str:
-        return uf.annotation_url(uf.AnnotationPageType.ENTITIES, self.document_id, str(extra_id))
+    def _annotation_id(self, extra_id: object, ap_type: uf.AnnotationPageType) -> str:
+        return uf.annotation_url(ap_type, self.document_id, str(extra_id))
         # return f"urn:example:globalise:annotation:{self.document_id}:{extra_id}"
 
     @staticmethod
