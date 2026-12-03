@@ -243,7 +243,11 @@ class DocumentPageProcessor:
         if len(annotations) > 0:
             context.append(annotations[0]["@context"])
         items = [self._as_item(a) for a in annotations]
-        dim = canvas_dimensions[page_id]
+        if page_id in canvas_dimensions:
+            dim = canvas_dimensions[page_id]
+        else:
+            logger.warning(f"scan {page_id} not found in manifest: {uf.manifest_url(inventory_number)}")
+            dim = None
         page = {
             "@context": context,
             "type": ["DigitalObject", "AnnotationPage"],
@@ -255,18 +259,22 @@ class DocumentPageProcessor:
             page["next"] = uf.annotation_page_url(page_type, self.next_page_id)
         page |= {
             "label": f"{anno_type} of {page_id}.jpg",
-            "created_by": creator,
-            "partOf": {
-                "id": uf.canvas_url(page_id),
-                "type": "Canvas",
-                "width": dim.width,
-                "height": dim.height,
+            "created_by": creator
+        }
+        if dim is not None:
+            page |= {
                 "partOf": {
-                    "id": f"https://id.globalise.nl/hdl:20.500.14722/inventory:{inventory_number}.manifest",
-                    "type": "Manifest"
+                    "id": uf.canvas_url(page_id),
+                    "type": "Canvas",
+                    "width": dim.width,
+                    "height": dim.height,
+                    "partOf": {
+                        "id": f"https://id.globalise.nl/hdl:20.500.14722/inventory:{inventory_number}.manifest",
+                        "type": "Manifest"
+                    }
                 }
-
-            },
+            }
+        page |= {
             "items": items
         }
         return page
