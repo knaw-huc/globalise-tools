@@ -158,6 +158,11 @@ install:
 watch-mongodb-data-space:
 	kubectl exec -it $(shell kubectl get pods -o custom-columns=POD_ID:.metadata.name -l app=globalise-annorepo-mongodb --no-headers) -- watch -n 60 -d df -h /data/db
 
+.PHONY: refresh-manifests
+refresh-manifests:
+	s5cmd cp "s3://globalise-data/objects/inventory/*.manifest.json" data/manifests/ > /dev/null
+	cd data/manifests && for m in *.manifest.json; do mv $$m $${m/.manifest/}.gz && gunzip --force $${m/.manifest/}.gz; done
+
 .PHONY: process-manifests
 process-manifests:
 	poetry run gt-process-manifests

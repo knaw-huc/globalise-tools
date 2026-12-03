@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+set -e
+
 inv=$1
 poetry run gt-create-annotation-lists-for-inventory-number \
   --pagexml-dir  work/pagexml/$inv \
