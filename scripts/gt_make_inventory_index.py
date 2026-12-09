@@ -310,6 +310,7 @@ class DocumentProcessor:
                     for annotation in items:
                         self._process_entity_annotation(annotation, page_id, page_offset)
                         self.annotations_parsed += 1
+
                 events_page = self._read_events_page(page_id)
                 # ic(events_page)
                 if events_page is not None:
@@ -505,6 +506,7 @@ class DocumentProcessor:
         simplified_annotations = []
         for r in self.ner_records:
             simplified_annotations.append({
+                "annotation_id": r.annotation_id,
                 "tag": f"ner:{r.tag}",
                 "from": r.start_in_doc,
                 "to": r.end_in_doc,
@@ -512,6 +514,7 @@ class DocumentProcessor:
             })
             if r.tag == "Place" and r.identifier is not None and r.identifier != "":
                 simplified_annotations.append({
+                    "annotation_id": r.annotation_id,
                     "tag": f"placeId:{r.identifier}",
                     "from": r.start_in_doc,
                     "to": r.end_in_doc,
@@ -519,6 +522,7 @@ class DocumentProcessor:
                 })
             if r.tag == "Person" and r.identifier is not None and r.identifier != "":
                 simplified_annotations.append({
+                    "annotation_id": r.annotation_id,
                     "tag": f"personId:{r.identifier}",
                     "from": r.start_in_doc,
                     "to": r.end_in_doc,
@@ -527,6 +531,7 @@ class DocumentProcessor:
 
         for r in self.event_records:
             simplified_annotations.append({
+                "annotation_id": r.annotation_id,
                 "tag": f"event:{r.tag}",
                 "from": r.start_in_doc,
                 "to": r.end_in_doc,
@@ -626,7 +631,7 @@ class InventoryProcessor:
         path_list = []
         first_ead_hierarchy = self.inventory["hierarchies"][0]
         if first_ead_hierarchy["name"] != "EAD":
-            logger.error(f"unexpected hierarchy name: {h["name"]}")
+            logger.error(f"unexpected hierarchy name: {first_ead_hierarchy["name"]}")
         else:
             for p in first_ead_hierarchy["paths"][0]:
                 path_list.append(p["id"] + " " + p["title"])
