@@ -7,7 +7,6 @@ import os
 import re
 import sys
 import time
-import urllib.parse
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,8 +29,10 @@ import globalise_tools.git_tools as git
 import globalise_tools.tools as gt
 import globalise_tools.url_factory as uf
 from globalise_tools.creator import CreatorFactory
-from globalise_tools.events import (NER_DATA_DICT, place_roles, time_roles,
-                                    event_uri_prefix, NerData, THESAURUS_LABEL_TO_URI)
+from globalise_tools.events import (
+    NER_DATA_DICT, place_roles, time_roles,
+    event_uri_prefix, NerData, THESAURUS_LABEL_TO_URI,
+)
 from globalise_tools.logger_tools import log_writing_file, log_reading_file
 from globalise_tools.model import ImageData, Offset
 from globalise_tools.tools import inv_nr_sort_key
@@ -66,7 +67,10 @@ def show_progress(future) -> None:
         eta = total.value * average_time_per_inv
         seconds_remaining = gt.seconds_to_hhmmss(eta - seconds_since_start)
         logger.info(
-            f"finished inventory {counter.value}/{total.value} ({percentage_done:.2f}% done); estimated time remaining: {seconds_remaining}")
+            f"finished inventory {counter.value}/{total.value} ("
+            f"{percentage_done:.2f}% done); estimated time remaining: "
+            f"{seconds_remaining}",
+        )
         # logger.info(f"all circuits closed: {CircuitBreakerMonitor.all_closed()}")
 
 
@@ -74,15 +78,15 @@ class XMIProcessor:
     max_fix_len = 20
 
     def __init__(
-            self,
-            typesystem,
-            document_data,
-            commit_id: str,
-            xmi_path: str,
-            htr_offset: dict[str, Offset],
-            event_mapping: dict[str, Any],
-            presentation_version: int = 2,
-            time_span: dict[str, str] = None
+        self,
+        typesystem,
+        document_data,
+        commit_id: str,
+        xmi_path: str,
+        htr_offset: dict[str, Offset],
+        event_mapping: dict[str, Any],
+        presentation_version: int = 2,
+        time_span: dict[str, str] = None,
     ) -> None:
         self.event_mapping = event_mapping
         self.time_span = time_span
@@ -98,7 +102,10 @@ class XMIProcessor:
         self.text_len = len(self.text)
         self.htr_word_offset = htr_offset
         self.normalized_word_offset = {}
-        self.creator_factory = CreatorFactory(script_paths=[THIS_SCRIPT_PATH], commit_id=commit_id)
+        self.creator_factory = CreatorFactory(
+            script_paths=[THIS_SCRIPT_PATH],
+            commit_id=commit_id,
+        )
         md5 = hashlib.md5(self.text.encode()).hexdigest()
         # ic(md5)
         data = None
@@ -112,13 +119,18 @@ class XMIProcessor:
                 self.document_id = k
                 data = v
         self.event_argument_entity_dict = {}
-        # source_list = [d['plain_text_source'] for d in document_data.values() if d['plain_text_md5'] == md5]
+        # source_list = [d['plain_text_source'] for d in document_data.values() if d[
+        # 'plain_text_md5'] == md5]
         if data:
             self.plain_text_source = data['plain_text_source']
-            self.htr_text_source = data['plain_text_source'].replace("page-normalized", "page-htr")
+            self.htr_text_source = data['plain_text_source'].replace(
+                "page-normalized",
+                "page-htr",
+            )
             self.itree = IntervalTree([Interval(*iv) for iv in data['text_intervals']])
         else:
-            # logger.error(f"No document data found for {xmi_path}, using placeholder target source")
+            # logger.error(f"No document data found for {xmi_path}, using placeholder
+            # target source")
             raise Exception(f"No document data found for {xmi_path}")
             # # todo: create plain_text_source and itree
             # self.plain_text_source = "urn:example:placeholder"
@@ -129,47 +141,58 @@ class XMIProcessor:
 
     def get_named_entity_annotations(self) -> list:
         entity_annotations = [a for a in self.cas.views[0].get_all_annotations() if
-                              a.type.name == "de.tudarmstadt.ukp.dkpro.core.api.ner.type.NamedEntity" and a.value]
+            a.type.name == "de.tudarmstadt.ukp.dkpro.core.api.ner.type.NamedEntity"
+            and a.value]
         web_annotations = []
         for a in entity_annotations:
-            named_entity_annotation = self._as_web_annotation(a, self._named_entity_body(a), is_entity_annotation=True)
+            named_entity_annotation = self._as_web_annotation(
+                a,
+                self._named_entity_body(a),
+                is_entity_annotation=True,
+            )
             web_annotations.append(named_entity_annotation)
             # ner_data = NER_DATA_DICT[a['value']]¬
             # entity_type = ner_data['entity_type']
             # body_type = ner_data['body_type']
-            # inference_annotation = self._entity_inference_annotation(named_entity_annotation, entity_type, a.xmiID)
+            # inference_annotation = self._entity_inference_annotation(
+            # named_entity_annotation, entity_type, a.xmiID)
             # web_annotations.append(inference_annotation)
         return web_annotations
 
     # def get_iiif_annotations(self) -> list:
     #     entity_annotations = [a for a in self.cas.views[0].get_all_annotations() if
-    #                           a.type.name == "de.tudarmstadt.ukp.dkpro.core.api.ner.type.NamedEntity" and a.value]
+    #                           a.type.name ==
+    #                           "de.tudarmstadt.ukp.dkpro.core.api.ner.type.NamedEntity" and a.value]
     #     iiif_annotations = []
     #     for a in entity_annotations:
     #         entity_type = NER_DATA_DICT[a['value']]['entity_type']
-    #         annotation = self._as_iiif_annotation(a, entity_type, self.presentation_version)
+    #         annotation = self._as_iiif_annotation(a, entity_type,
+    #         self.presentation_version)
     #         iiif_annotations.append(annotation)
     #
     #     event_annotations = [a for a in self.cas.views[0].get_all_annotations() if
     #                          a.type.name == "webanno.custom.SemPredGLOB"]
     #     for a in event_annotations:
-    #         annotation = self._as_iiif_annotation(a, f"{a['relationtype']}:{a['category']}", self.presentation_version)
+    #         annotation = self._as_iiif_annotation(a, f"{a['relationtype']}:{a[
+    #         'category']}", self.presentation_version)
     #         iiif_annotations.append(annotation)
     #
     #     return iiif_annotations
 
     def get_event_annotations(self) -> list:
         event_annotations = [a for a in self.cas.views[0].get_all_annotations() if
-                             a.type.name == "webanno.custom.SemPredGLOB"]
+            a.type.name == "webanno.custom.SemPredGLOB"]
         web_annotations = []
         for event_annotation in event_annotations:
             event_argument_annotation_ids = []
             event_linking_annotation_ids = []
             event_predicate_body = self._event_predicate_body(event_annotation)
             if event_predicate_body:
-                event_web_annotation = self._as_web_annotation(feature_structure=event_annotation,
-                                                               body=event_predicate_body,
-                                                               is_entity_annotation=False)
+                event_web_annotation = self._as_web_annotation(
+                    feature_structure=event_annotation,
+                    body=event_predicate_body,
+                    is_entity_annotation=False,
+                )
                 web_annotations.append(event_web_annotation)
             else:
                 event_web_annotation = None
@@ -179,19 +202,34 @@ class XMIProcessor:
                 for argument_annotation in event_annotation['arguments']['elements']:
                     argument_annotations.append(argument_annotation)
                     event_argument_web_annotation = \
-                        self._as_web_annotation(feature_structure=argument_annotation, body=self._event_argument_body(),
-                                                is_entity_annotation=False)
-                    event_argument_annotation_ids.append(event_argument_web_annotation['id'])
-                    raw_target_entity = event_argument_web_annotation['target'][0]['selector'][0]['exact']
-                    target_entity = re.sub(r"[^a-z0-9]+", "_", raw_target_entity.lower()).strip("_")
-                    self.event_argument_entity_dict[argument_annotation.xmiID] = target_entity
+                        self._as_web_annotation(
+                            feature_structure=argument_annotation,
+                            body=self._event_argument_body(),
+                            is_entity_annotation=False,
+                        )
+                    event_argument_annotation_ids.append(
+                        event_argument_web_annotation['id'],
+                    )
+                    raw_target_entity = event_argument_web_annotation['target'][0][
+                        'selector'
+                    ][0]['exact']
+                    target_entity = re.sub(
+                        r"[^a-z0-9]+",
+                        "_",
+                        raw_target_entity.lower(),
+                    ).strip("_")
+                    self.event_argument_entity_dict[argument_annotation.xmiID] = (
+                        target_entity
+                    )
 
                     web_annotations.append(event_argument_web_annotation)
                     if event_web_annotation:
                         link_web_annotation = self._as_event_link_web_annotation(
-                            argument_identifier=f"{event_uri_prefix}{argument_annotation['role']}",
+                            argument_identifier=f"{event_uri_prefix}"
+                                                f"{argument_annotation['role']}",
                             event_annotation_uri=event_web_annotation['id'],
-                            argument_annotation_uri=event_argument_web_annotation['id'])
+                            argument_annotation_uri=event_argument_web_annotation['id'],
+                        )
                         web_annotations.append(link_web_annotation)
                         event_linking_annotation_ids.append(link_web_annotation['id'])
 
@@ -208,9 +246,13 @@ class XMIProcessor:
         return web_annotations
 
     def get_event_argument_annotations(self) -> list:
-        return [self._as_web_annotation(a, self._event_argument_body(), is_entity_annotation=False)
-                for a in self.cas.views[0].get_all_annotations()
-                if a.type.name == "webanno.custom.SemPredGLOBArgumentsLink"]
+        return [self._as_web_annotation(
+            a,
+            self._event_argument_body(),
+            is_entity_annotation=False,
+        )
+            for a in self.cas.views[0].get_all_annotations()
+            if a.type.name == "webanno.custom.SemPredGLOBArgumentsLink"]
 
     def store_normalized_word_offsets(self, path: str) -> None:
         log_writing_file(path)
@@ -221,7 +263,10 @@ class XMIProcessor:
         if not a:
             return ""
         extended_prefix_begin = max(0, a['begin'] - self.max_fix_len * 2)
-        extended_prefix = self.text[extended_prefix_begin:a['begin']].lstrip().replace('\n', ' ')
+        extended_prefix = self.text[extended_prefix_begin:a['begin']].lstrip().replace(
+            '\n',
+            ' ',
+        )
         first_space_index = extended_prefix.rfind(' ', 0, self.max_fix_len)
         if first_space_index != -1:
             prefix = extended_prefix[first_space_index + 1:]
@@ -233,7 +278,10 @@ class XMIProcessor:
         if not a:
             return ""
         extended_suffix_end = min(self.text_len, a['end'] + self.max_fix_len * 2)
-        extended_suffix = self.text[a['end']:extended_suffix_end].rstrip().replace('\n', ' ')
+        extended_suffix = self.text[a['end']:extended_suffix_end].rstrip().replace(
+            '\n',
+            ' ',
+        )
         last_space_index = extended_suffix.rfind(' ', 0, self.max_fix_len)
         if last_space_index != -1:
             suffix = extended_suffix[:last_space_index]
@@ -241,8 +289,14 @@ class XMIProcessor:
             suffix = extended_suffix
         return suffix
 
-    def _as_web_annotation(self, feature_structure: FeatureStructure, body, is_entity_annotation: bool = True) -> dict[
-        str, Any]:
+    def _as_web_annotation(
+        self,
+        feature_structure: FeatureStructure,
+        body,
+        is_entity_annotation: bool = True,
+    ) -> dict[
+        str, Any,
+    ]:
         if is_entity_annotation:
             ap_type = uf.AnnotationPageType.ENTITIES
         else:
@@ -259,7 +313,7 @@ class XMIProcessor:
             exact = feature_structure.get_covered_text()
         text_quote_selector = {
             "type": "TextQuoteSelector",
-            "exact": exact
+            "exact": exact,
         }
         prefix = self._get_prefix(feature_structure)
         if prefix:
@@ -274,24 +328,28 @@ class XMIProcessor:
                 "type": "SpecificResource",
                 "source": {
                     "id": self.plain_text_source,
-                    "type": ["DigitalObject", "Annotation"]
+                    "type": ["DigitalObject", "Annotation"],
                 },
                 "selector": [
                     text_quote_selector,
                     {
                         "type": "TextPositionSelector",
                         "start": feature_structure_begin,
-                        "end": feature_structure_end
-                    }
-                ]
-            }
+                        "end": feature_structure_end,
+                    },
+                ],
+            },
         ]
-        overlapping_intervals = self.itree[feature_structure_begin:feature_structure_end]
-        # logger.info(f"source interval: [{nea.begin},{nea.end}] {nea.get_covered_text()}")
+        overlapping_intervals = self.itree[
+            feature_structure_begin:feature_structure_end
+        ]
+        # logger.info(f"source interval: [{nea.begin},{nea.end}] {
+        # nea.get_covered_text()}")
         # overlap_size = len(overlapping_intervals)
         # if overlap_size > 1:
         #     logger.warning(
-        #         f"{overlap_size} overlapping intervals for [{feature_structure_begin}:{feature_structure_end}]!")
+        #         f"{overlap_size} overlapping intervals for [{
+        #         feature_structure_begin}:{feature_structure_end}]!")
         image_data_list = []
         htr_start = 99999999
         htr_end = 0
@@ -312,7 +370,7 @@ class XMIProcessor:
                 iiif_base_uri,
                 manifest_uri,
                 xywh,
-                coords
+                coords,
             )
             image_data_list.append(image_data)
 
@@ -322,17 +380,17 @@ class XMIProcessor:
             htr_start = min(htr_start, htr_offset.begin)
             htr_end = max(htr_end, htr_offset.end)
             overlapping_word_lengths[word_id] = htr_offset.end - htr_offset.begin
-            annotation_page_id = f"{uf.URI_BASE_PATTERN}annotations:transcriptions:{self.document_id}"
-            targets.append(
-                {
-                    "id": f"{annotation_page_id}#{word_id}",
-                    "type": "Annotation",
-                    "partOf": {
-                        "id": annotation_page_id,
-                        "type": "AnnotationPage"
-                    }
-                }
+            annotation_page_id = (
+                f"{uf.URI_BASE_PATTERN}annotations:transcriptions:{self.document_id}"
             )
+            targets.append({
+                "id": f"{annotation_page_id}#{word_id}",
+                "type": "Annotation",
+                "partOf": {
+                    "id": annotation_page_id,
+                    "type": "AnnotationPage",
+                },
+            })
 
         if htr_end > 0:
             # calculate normalized text positions for overlapping words
@@ -343,31 +401,37 @@ class XMIProcessor:
             begin = normalized_start
             for w in overlapping_word_ids[:-1]:
                 word_length = overlapping_word_lengths[w]
-                self.normalized_word_offset[w] = Offset(begin=begin, end=(begin + word_length))
+                self.normalized_word_offset[w] = Offset(
+                    begin=begin,
+                    end=(begin + word_length),
+                )
                 begin += word_length + 1
             # set last word offset
             last_overlapping_word_id = overlapping_word_ids[-1]
             word_length = overlapping_word_lengths[last_overlapping_word_id]
-            self.normalized_word_offset[last_overlapping_word_id] = Offset(begin=(normalized_end - word_length),
-                                                                           end=normalized_end)
+            self.normalized_word_offset[last_overlapping_word_id] = Offset(
+                begin=(normalized_end - word_length),
+                end=normalized_end,
+            )
 
             targets.append({
                 "type": "SpecificResource",
                 "source": {
                     "id": self.htr_text_source,
-                    "type": ["DigitalObject", "Annotation"]
+                    "type": ["DigitalObject", "Annotation"],
                 },
                 "selector": [
                     text_quote_selector,
                     {
                         "type": "TextPositionSelector",
                         "start": htr_start,
-                        "end": htr_end
-                    }
-                ]
+                        "end": htr_end,
+                    },
+                ],
             })
         # else:
-        #     ic(overlapping_intervals, exact, feature_structure_begin, feature_structure_end)
+        #     ic(overlapping_intervals, exact, feature_structure_begin,
+        #     feature_structure_end)
         #     # targets.append({
         #     #     "type": "SpecificResource",
         #     #     "source": {}
@@ -388,16 +452,20 @@ class XMIProcessor:
             context_addition |= {
                 "ner": "https://id.globalise.nl/hdl:20.500.14722/thesaurus:",
             }
-            creator_label = "Creation of Web Annotations from NER output in XMI format (generated by the GLOBALISE NER model)."
+            creator_label = ("Creation of Web Annotations from NER output in XMI "
+                             "format (generated by the GLOBALISE NER model).")
         else:
-            creator_label = "Creation of Web Annotations from Event Recognition output in XMI format (generated by the GLOBALISE Event Recognition model)."
+            creator_label = ("Creation of Web Annotations from Event Recognition "
+                             "output in XMI format (generated by the GLOBALISE Event "
+                             "Recognition model).")
 
         return {
             "@context": [
                 "https://linked.art/ns/v1/linked-art.json",
                 "https://id.globalise.nl/hdl:20.500.14722/contexts/globalise.json",
-                "http://www.w3.org/ns/anno.jsonld",  # after linked-art because it also defines "created"
-                context_addition
+                "http://www.w3.org/ns/anno.jsonld",
+                # after linked-art because it also defines "created"
+                context_addition,
             ],
             "id": anno_id,
             "type": ["Annotation", "DigitalObject"],
@@ -405,11 +473,13 @@ class XMIProcessor:
             "created_by": self.creator_factory.creator(label=creator_label),
             "motivation": "classifying",
             "body": body,
-            "target": targets
+            "target": targets,
         }
 
-    def _as_iiif_annotation(self, feature_structure: FeatureStructure, entity_type: str,
-                            presentation_version: int = 2) -> dict[str, object]:
+    def _as_iiif_annotation(
+        self, feature_structure: FeatureStructure, entity_type: str,
+        presentation_version: int = 2,
+    ) -> dict[str, object]:
         original_fs = feature_structure
         if feature_structure['begin'] is None:
             feature_structure = feature_structure['target']
@@ -421,8 +491,11 @@ class XMIProcessor:
             text = feature_structure.get_covered_text()
         feature_structure_begin = feature_structure['begin']
         feature_structure_end = feature_structure['end']
-        overlapping_intervals = self.itree[feature_structure_begin:feature_structure_end]
-        # logger.info(f"source interval: [{nea.begin},{nea.end}] {nea.get_covered_text()}")
+        overlapping_intervals = self.itree[
+            feature_structure_begin:feature_structure_end
+        ]
+        # logger.info(f"source interval: [{nea.begin},{nea.end}] {
+        # nea.get_covered_text()}")
         overlap_size = len(overlapping_intervals)
         # ic(feature_structure_begin, feature_structure_end, overlap_size)
         image_data_list = []
@@ -439,7 +512,7 @@ class XMIProcessor:
                 iiif_base_uri,
                 manifest_uri,
                 xywh,
-                coords
+                coords,
             )
             image_data_list.append(image_data)
         grouped_image_data = groupby(image_data_list, key=lambda x: x.canvas_id)
@@ -472,23 +545,45 @@ class XMIProcessor:
         else:
             manifest = "TODO"
 
-        printable_entity_type = entity_type.replace(f'{uf.URI_BASE_PATTERN}entityType:', "")
+        printable_entity_type = entity_type.replace(
+            f'{uf.URI_BASE_PATTERN}entityType:',
+            "",
+        )
         if presentation_version == 2:
-            return self._version_2_annotation(canvas_url, manifest, printable_entity_type, svg, text, xywh)
+            return self._version_2_annotation(
+                canvas_url,
+                manifest,
+                printable_entity_type,
+                svg,
+                text,
+                xywh,
+            )
         elif presentation_version == 3:
-            return self._version_3_annotation(canvas_url, printable_entity_type, svg, text)
+            return self._version_3_annotation(
+                canvas_url,
+                printable_entity_type,
+                svg,
+                text,
+            )
         else:
             raise Exception(f"unknown presentation_version: {presentation_version}")
 
     @staticmethod
-    def _version_2_annotation(canvas_url, manifest, printable_entity_type, svg, text, xywh) -> dict[str, Any]:
+    def _version_2_annotation(
+        canvas_url,
+        manifest,
+        printable_entity_type,
+        svg,
+        text,
+        xywh,
+    ) -> dict[str, Any]:
         return {
             "@id": f"urn:example:globalise:annotation:{uuid.uuid4()}",
             # "@id": uf.annotation_url(uf.AnnotationPageType.ENTITIES,sel),
             "@type": "oa:Annotation",
             "motivation": [
                 "oa:commenting",
-                "oa:Tagging"
+                "oa:Tagging",
             ],
             "on": [
                 {
@@ -498,47 +593,50 @@ class XMIProcessor:
                         "@type": "oa:Choice",
                         "default": {
                             "@type": "oa:FragmentSelector",
-                            "value": f"xywh={xywh}"
+                            "value": f"xywh={xywh}",
                         },
                         "item": {
                             "@type": "oa:SvgSelector",
-                            "value": svg
-                        }
+                            "value": svg,
+                        },
                     },
                     "within": {
                         "@id": manifest,
-                        "@type": "sc:Manifest"
-                    }
-                }
+                        "@type": "sc:Manifest",
+                    },
+                },
             ],
             "resource": [
                 {
                     "@type": "dctypes:Text",
                     "format": "text/html",
-                    "chars": text
+                    "chars": text,
                 },
                 {
                     "@type": "oa:Tag",
                     "format": "text/html",
-                    "chars": printable_entity_type
-                }
-            ]
+                    "chars": printable_entity_type,
+                },
+            ],
         }
 
     @staticmethod
-    def _version_3_annotation(canvas_id, printable_entity_type, svg, text) -> dict[str, str | list | dict[str, object]]:
+    def _version_3_annotation(canvas_id, printable_entity_type, svg, text) -> dict[
+        str,
+        str | list | dict[str, object],
+    ]:
         body = [
             {
                 "type": "TextualBody",
                 "language": "nl",
-                "value": text
-            }
+                "value": text,
+            },
         ]
         for value in printable_entity_type.split(':'):
             body.append({
                 "type": "TextualBody",
                 "purpose": "tagging",
-                "value": value
+                "value": value,
             })
         return {
             "@context": "http://iiif.io/api/presentation/3/context.json",
@@ -550,9 +648,9 @@ class XMIProcessor:
                 "source": canvas_id,
                 "selector": {
                     "type": "SvgSelector",
-                    "value": svg
-                }
-            }
+                    "value": svg,
+                },
+            },
         }
 
     def _named_entity_body(self, feature_structure: FeatureStructure) -> list:
@@ -576,7 +674,10 @@ class XMIProcessor:
         else:
             raise Exception(f"unknown body_type: {body_type}")
 
-    def _as_appellative_status_body(self, ner_data: NerData, covered_text: str) -> dict[str, object]:
+    def _as_appellative_status_body(self, ner_data: NerData, covered_text: str) -> dict[
+        str,
+        object,
+    ]:
         return self._as_base_ner_body(ner_data, "appellative_status") | {
             "label": covered_text,
             "has_appellative_subject": {
@@ -586,26 +687,30 @@ class XMIProcessor:
                 "classified_as": {
                     "id": THESAURUS_LABEL_TO_URI[ner_data.thesaurus_label],
                     "type": "Type",
-                    "_label": ner_data.thesaurus_label
-                }
+                    "_label": ner_data.thesaurus_label,
+                },
             },
             "ascribes_appellative_relation": {
                 "id": "http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by",
                 "type": "Type",
-                "_label": "P1 is identified by"
+                "_label": "P1 is identified by",
             },
             "ascribes_appellation": {
                 "type": "Name",
-                "content": covered_text
+                "content": covered_text,
             },
         }
 
-    def _as_classificatory_status_body(self, ner_data: NerData, covered_text: str, add_classified_as: bool = True) -> \
-            dict[str, object]:
+    def _as_classificatory_status_body(
+        self,
+        ner_data: NerData,
+        covered_text: str,
+        add_classified_as: bool = True,
+    ) -> dict[str, object]:
         classified_as = {
             "id": THESAURUS_LABEL_TO_URI[ner_data.thesaurus_label],
             "type": "Type",
-            "_label": ner_data.thesaurus_label
+            "_label": ner_data.thesaurus_label,
         }
         subject: dict[str, Any] = {
             "id": self._new_id(ner_data.classificatory_subject),
@@ -620,11 +725,14 @@ class XMIProcessor:
             "ascribes_classification_relation": {
                 "id": "http://www.cidoc-crm.org/cidoc-crm/P2_has_type",
                 "type": "Type",
-                "_label": "P2 has type"
+                "_label": "P2 has type",
             },
         }
 
-    def _as_dimension_body(self, ner_data: NerData, covered_text: str) -> dict[str, object]:
+    def _as_dimension_body(self, ner_data: NerData, covered_text: str) -> dict[
+        str,
+        object,
+    ]:
         base = self._as_base_ner_body(ner_data, "dimension")
         parts = covered_text.split()
         if len(parts) > 1:
@@ -632,15 +740,16 @@ class XMIProcessor:
             return base | {
                 "value": quant.value,
                 "unit": {
-                    "id": f"{uf.URI_BASE_PATTERN}exchangeunit:{urllib.parse.quote(quant.unit_name)}",
+                    "id": f"{self._new_id("unit")}",
                     "type": "ExchangeUnit",
                     "_label": quant.unit,
                     "classified_as": {
-                        "id": "https://id.globalise.nl/hdl:20.500.14722/thesaurus:958ac1ab-945b-45e6-ac01-07830f6eb750",
+                        "id": "https://id.globalise.nl/hdl:20.500.14722/thesaurus"
+                              ":958ac1ab-945b-45e6-ac01-07830f6eb750",
                         "type": "Type",
-                        "_label": "Exchange Unit"
-                    }
-                }
+                        "_label": "Exchange Unit",
+                    },
+                },
             }
         else:
             value = covered_text
@@ -655,9 +764,12 @@ class XMIProcessor:
 
         last_digit_part_index = -1
 
-        # Iterate backwards to find the index of the last word with a digit (0-9) or without alphabet characters
+        # Iterate backwards to find the index of the last word with a digit (0-9) or
+        # without alphabet characters
         for i, word in reversed(list(enumerate(parts))):
-            if any(char.isdigit() for char in word) or not any(char.isalpha() for char in word):
+            if any(char.isdigit() for char in word) or not any(
+                    char.isalpha() for char in word
+            ):
                 last_digit_part_index = i
                 break
 
@@ -720,7 +832,8 @@ class XMIProcessor:
         }
 
     # @staticmethod
-    # def _named_entity_body0(feature_structure: FeatureStructure) -> list[dict[str, str | dict[str, object]]]:
+    # def _named_entity_body0(feature_structure: FeatureStructure) -> list[dict[str,
+    # str | dict[str, object]]]:
     #     entity_id = feature_structure.value
     #     ner_data = NER_DATA_DICT[entity_id]
     #     return [
@@ -735,26 +848,31 @@ class XMIProcessor:
 
     def _event_predicate_body(self, feature_structure: FeatureStructure) -> list:
         bodies = []
-        raw_category = feature_structure['category'].replace('IntentionalDamaging',
-                                                             'Damaging')  # https://knaw-huc.slack.com/archives/D02N1PWJB52/p1788856386706469
+        raw_category = feature_structure['category'].replace(
+            'IntentionalDamaging',
+            'Damaging',
+        )  # https://knaw-huc.slack.com/archives/D02N1PWJB52/p1788856386706469
         if not raw_category:
-            logger.warning(f"no category for {feature_structure} in {self.document_id}.xmi")
+            logger.warning(
+                f"no category for {feature_structure} in {self.document_id}.xmi",
+            )
         elif raw_category == "None":
             pass
         elif raw_category not in self.event_mapping:
             logger.warning(
-                f"unknown category {raw_category} for {feature_structure} in {self.document_id}.xmi, skipping")
+                f"unknown category {raw_category} for {feature_structure} in "
+                f"{self.document_id}.xmi, skipping",
+            )
         else:
             mapping = self.event_mapping[raw_category]
-            body_id = f"{uf.URI_BASE_PATTERN}annotations:events:{self.document_id}#event:{feature_structure.xmiID:06d}"
-            bodies.append(
-                {
-                    "id": body_id,
-                    "type": mapping["type"],
-                    "_label": feature_structure.get_covered_text(),
-                    "classified_as": mapping["classified_as"],
-                }
-            )
+            body_id = (f"{uf.URI_BASE_PATTERN}annotations:events:"
+                       f"{self.document_id}#event:{feature_structure.xmiID:06d}")
+            bodies.append({
+                "id": body_id,
+                "type": mapping["type"],
+                "_label": feature_structure.get_covered_text(),
+                "classified_as": mapping["classified_as"],
+            })
         return bodies
 
     # @staticmethod
@@ -784,30 +902,33 @@ class XMIProcessor:
     def _event_argument_body() -> dict[str, str]:
         return {
             "purpose": "classifying",
-            "source": uf.event_url("EventArgument")
+            "source": uf.event_url("EventArgument"),
         }
 
     def _as_event_link_web_annotation(
-            self,
-            argument_identifier: str,
-            event_annotation_uri: str,
-            argument_annotation_uri: str
+        self,
+        argument_identifier: str,
+        event_annotation_uri: str,
+        argument_annotation_uri: str,
     ) -> dict[str, Any]:
         body_source = argument_identifier
         target1_num = event_annotation_uri.split(':')[-1]
         target2_num = argument_annotation_uri.split(':')[-1]
         return {
             "@context": "http://www.w3.org/ns/anno.jsonld",
-            "id": self._annotation_id(f"{target1_num}-{target2_num}", uf.AnnotationPageType.EVENTS),
+            "id": self._annotation_id(
+                f"{target1_num}-{target2_num}",
+                uf.AnnotationPageType.EVENTS,
+            ),
             "type": "Annotation",
             "generated": datetime.today().isoformat(),
             "generator": self.creator_factory.generator(),
             "motivation": "linking",
             "body": {
                 "purpose": "classifying",
-                "source": body_source
+                "source": body_source,
             },
-            "target": [event_annotation_uri, argument_annotation_uri]
+            "target": [event_annotation_uri, argument_annotation_uri],
         }
 
     @staticmethod
@@ -815,27 +936,30 @@ class XMIProcessor:
         return [
             {
                 "type": "DigitalObject",
-                "id": f"{iiif_base_uri}/{xywh}/max/0/default.jpg"
+                "id": f"{iiif_base_uri}/{xywh}/max/0/default.jpg",
             }
             for xywh in xywh_list
         ]
 
-    def _image_selector_target(self, iiif_base_uri: str, xywh_list: list[str]) -> dict[str, Any]:
+    def _image_selector_target(self, iiif_base_uri: str, xywh_list: list[str]) -> dict[
+        str,
+        Any,
+    ]:
         selectors = self._fragment_selectors(xywh_list)
         return {
             "type": "SpecificResource",
             "source": {
                 "type": ["Image", "DigitalObject"],
-                "id": f"{iiif_base_uri}/full/max/0/default.jpg"
+                "id": f"{iiif_base_uri}/full/max/0/default.jpg",
             },
-            "selector": selectors
+            "selector": selectors,
         }
 
     def _canvas_target(
-            self,
-            canvas_source: str,
-            xywh_list: list[str],
-            manifest_uri: str
+        self,
+        canvas_source: str,
+        xywh_list: list[str],
+        manifest_uri: str,
     ) -> dict[str, str | dict[str, str | dict[str, str]] | list]:
         selectors = self._fragment_selectors(xywh_list)
         return {
@@ -846,23 +970,21 @@ class XMIProcessor:
                 "type": "Canvas",
                 "partOf": {
                     "id": manifest_uri,
-                    "type": "Manifest"
-                }
+                    "type": "Manifest",
+                },
             },
-            "selector": selectors
+            "selector": selectors,
         }
 
     @staticmethod
     def _fragment_selectors(xywh_list) -> list:
         selectors = []
         for xywh in xywh_list:
-            selectors.append(
-                {
-                    "type": "FragmentSelector",
-                    "conformsTo": "http://www.w3.org/TR/media-frags/",
-                    "value": f"xywh={xywh}"
-                }
-            )
+            selectors.append({
+                "type": "FragmentSelector",
+                "conformsTo": "http://www.w3.org/TR/media-frags/",
+                "value": f"xywh={xywh}",
+            })
         if len(selectors) == 1:
             return selectors[0]
         else:
@@ -885,10 +1007,14 @@ class XMIProcessor:
             (x, y),
             (x + w, y),
             (x + w, y + h),
-            (x, y + h)
+            (x, y + h),
         ]
 
-    def _svg_selector(self, coords_list: list = None, xywh_list: list[str] = None) -> str:
+    def _svg_selector(
+        self,
+        coords_list: list = None,
+        xywh_list: list[str] = None,
+    ) -> str:
         path_defs = []
         height = 0
         width = 0
@@ -911,13 +1037,23 @@ class XMIProcessor:
         path = f"""<path d="{' '.join(path_defs)}"/>"""
         return f"""<svg height="{height}" width="{width}">{path}</svg>"""
 
-    def _entity_inference_annotation(self, entity_annotation, entity_type: str) -> dict[str, Any]:
+    def _entity_inference_annotation(self, entity_annotation, entity_type: str) -> dict[
+        str,
+        Any,
+    ]:
         raw_entity_name = entity_annotation["target"][0]['selector'][0]['exact']
         start = entity_annotation["target"][0]['selector'][1]['start']
         end = entity_annotation["target"][0]['selector'][1]['end']
-        normalized_entity_name = re.sub(r"[^a-z0-9]+", "_", raw_entity_name.lower()).strip("_")
+        normalized_entity_name = re.sub(
+            r"[^a-z0-9]+",
+            "_",
+            raw_entity_name.lower(),
+        ).strip("_")
         entity_annotation_id = entity_annotation['id']
-        annotation_id = self._annotation_id(uuid.uuid4(), uf.AnnotationPageType.ENTITIES)
+        annotation_id = self._annotation_id(
+            uuid.uuid4(),
+            uf.AnnotationPageType.ENTITIES,
+        )
         entity_id = self._entity_id(start, end, normalized_entity_name)
         return {
             "@context": [
@@ -926,9 +1062,9 @@ class XMIProcessor:
                     "prov": "http://www.w3.org/ns/prov#",
                     "wasDerivedFrom": {
                         "@id": "prov:wasDerivedFrom",
-                        "@type": "@id"
-                    }
-                }
+                        "@type": "@id",
+                    },
+                },
             ],
             "id": annotation_id,
             "type": "Annotation",
@@ -936,22 +1072,28 @@ class XMIProcessor:
                 "id": entity_id,
                 "type": entity_type,
                 "wasDerivedFrom": entity_annotation_id,
-                "label": raw_entity_name
+                "label": raw_entity_name,
             },
-            "target": entity_annotation_id
+            "target": entity_annotation_id,
         }
 
-    def _event_inference_annotation(self, event_annotation: FeatureStructure,
-                                    event_predicate_annotation,
-                                    event_argument_annotation_ids=None,
-                                    event_linking_annotation_ids=None) -> dict:
+    def _event_inference_annotation(
+        self, event_annotation: FeatureStructure,
+        event_predicate_annotation,
+        event_argument_annotation_ids=None,
+        event_linking_annotation_ids=None,
+    ) -> dict:
         if event_linking_annotation_ids is None:
             event_linking_annotation_ids = []
         if event_argument_annotation_ids is None:
             event_argument_annotation_ids = []
         annotation_id = self._annotation_id(uuid.uuid4(), uf.AnnotationPageType.EVENTS)
         raw_event_name = event_predicate_annotation["target"][0]['selector'][0]['exact']
-        normalized_event_name = re.sub(r"[^a-z0-9]+", "_", raw_event_name.lower()).strip("_")
+        normalized_event_name = re.sub(
+            r"[^a-z0-9]+",
+            "_",
+            raw_event_name.lower(),
+        ).strip("_")
         event_id = self._event_id(f"{normalized_event_name}:{event_annotation.xmiID}")
 
         event_type = event_predicate_annotation['body'][0]['source']
@@ -972,7 +1114,7 @@ class XMIProcessor:
                     "Event": "sem:Event",
                     "roleType": {
                         "@id": "sem:roleType",
-                        "@type": "@id"
+                        "@type": "@id",
                     },
                     # "value": {
                     #     "@id": "rdf:value",
@@ -980,18 +1122,18 @@ class XMIProcessor:
                     # },
                     "wasDerivedFrom": {
                         "@id": "prov:wasDerivedFrom",
-                        "@type": "@id"
-                    }
-                }
+                        "@type": "@id",
+                    },
+                },
             ],
             "id": annotation_id,
             "type": "Annotation",
             "body": {
                 "id": event_id,
                 "type": ["Event", event_type],
-                "wasDerivedFrom": event_sources
+                "wasDerivedFrom": event_sources,
             },
-            "target": event_annotation_id
+            "target": event_annotation_id,
         }
         actor_args = []
         place_args = []
@@ -1003,15 +1145,19 @@ class XMIProcessor:
                 roleType = f"glob:{arg.role}"
                 start = arg.target.begin
                 end = arg.target.end
-                entity_id = self._event_argument_id(start, end, self.event_argument_entity_dict[arg.xmiID])
+                entity_id = self._event_argument_id(
+                    start,
+                    end,
+                    self.event_argument_entity_dict[arg.xmiID],
+                )
                 entity_label = arg.target.get_covered_text()
                 role = {
                     "type": "sem:Role",
                     "roleType": roleType,
                     "value": {
                         "id": entity_id,
-                        "label": entity_label
-                    }
+                        "label": entity_label,
+                    },
                 }
                 if arg.role in time_roles:
                     time_args.append(role)
@@ -1037,10 +1183,12 @@ class XMIProcessor:
         # return f"urn:example:globalise:event:{self.document_id}:{extra_id}"
 
     def _entity_id(self, start: int, end: int, normalized_label: str) -> str:
-        return f"{uf.URI_BASE_PATTERN}entity:{self.document_id}:{start}-{end}:{normalized_label}"
+        return (f"{uf.URI_BASE_PATTERN}entity:{self.document_id}:{start}-{end}:"
+                f"{normalized_label}")
 
     def _event_argument_id(self, start: int, end: int, normalized_label: str) -> str:
-        return f"{uf.URI_BASE_PATTERN}event_argument:{self.document_id}:{start}-{end}:{normalized_label}"
+        return (f"{uf.URI_BASE_PATTERN}event_argument:{self.document_id}:{start}-"
+                f"{end}:{normalized_label}")
 
     def _new_id(self, id_type: str) -> str:
         base = uf.annotation_page_url(uf.AnnotationPageType.ENTITIES, self.document_id)
@@ -1062,12 +1210,13 @@ class XMIProcessor:
 
 class XMIProcessorFactory:
 
-    def __init__(self,
-                 typesystem_path: str,
-                 timespan4inventory: dict[str, dict[str, str]],
-                 event_mapping: dict[str, Any],
-                 git_commit_id: Optional[str] = None
-                 ) -> None:
+    def __init__(
+        self,
+        typesystem_path: str,
+        timespan4inventory: dict[str, dict[str, str]],
+        event_mapping: dict[str, Any],
+        git_commit_id: Optional[str] = None,
+    ) -> None:
         log_reading_file(typesystem_path)
         with open(typesystem_path, 'rb') as f:
             self.typesystem = cas.load_typesystem(f)
@@ -1075,13 +1224,17 @@ class XMIProcessorFactory:
         if git_commit_id:
             self.commit_id = git_commit_id
         else:
-            self.commit_id = git.read_current_commit_id(warn_on_uncommitted_changes=True)
+            self.commit_id = git.read_current_commit_id(
+                warn_on_uncommitted_changes=True,
+            )
         self.timespan4inventory = timespan4inventory
         self.event_mapping = event_mapping
         self.errors = []
 
-    def get_xmi_processor(self, xmi_path: str, htr_offset: dict[str, Offset],
-                          presentation_version: int = 2) -> XMIProcessor:
+    def get_xmi_processor(
+        self, xmi_path: str, htr_offset: dict[str, Offset],
+        presentation_version: int = 2,
+    ) -> XMIProcessor:
         inv_nr = xmi_path.split('/')[1]
         timespan = self._time_span(inv_nr)
         return XMIProcessor(
@@ -1092,7 +1245,7 @@ class XMIProcessorFactory:
             htr_offset=htr_offset,
             event_mapping=self.event_mapping,
             time_span=timespan,
-            presentation_version=presentation_version
+            presentation_version=presentation_version,
         )
 
     @cache
@@ -1123,61 +1276,72 @@ from argparse import Namespace
 def get_arguments() -> Namespace:
     parser = argparse.ArgumentParser(
         description="Extract NER Web Annotations from XMI files",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    parser.add_argument("-v",
-                        help="Turn on logging",
-                        action="store_true",
-                        default=False,
-                        dest='verbose'
-                        )
-    parser.add_argument("-x",
-                        "--xmi-dir",
-                        help="The directory containing the xmi files, grouped by inventory number",
-                        type=str,
-                        required=True
-                        )
-    parser.add_argument("-p",
-                        "--pagexml-dir",
-                        help="The directory containing the pagexml files, grouped by inventory number",
-                        type=str,
-                        required=True
-                        )
-    parser.add_argument("-w",
-                        "--word-offsets-dir",
-                        help="The directory containing the word offset files, one per page",
-                        type=str,
-                        required=True
-                        )
-    parser.add_argument("-m",
-                        "--manifests-dir",
-                        help="The directory containing the manifest files, one per inventory number",
-                        type=str,
-                        required=True
-                        )
-    parser.add_argument("-t",
-                        "--type-system",
-                        help="The TypeSystem.xml to use",
-                        type=str,
-                        required=True
-                        )
-    parser.add_argument("-o",
-                        "--output-dir",
-                        help="The directory to write the output files in",
-                        type=str
-                        )
-    parser.add_argument("--git-commit",
-                        help="The git commit to use for the provenance (will be calculated if omitted)",
-                        type=str
-                        )
-    parser.add_argument("-i",
-                        "--inv-nr",
-                        help="Process only files from this inventory number",
-                        type=str
-                        )
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "-v",
+        help="Turn on logging",
+        action="store_true",
+        default=False,
+        dest='verbose',
+    )
+    parser.add_argument(
+        "-x",
+        "--xmi-dir",
+        help="The directory containing the xmi files, grouped by inventory number",
+        type=str,
+        required=True,
+    )
+    parser.add_argument(
+        "-p",
+        "--pagexml-dir",
+        help="The directory containing the pagexml files, grouped by inventory number",
+        type=str,
+        required=True,
+    )
+    parser.add_argument(
+        "-w",
+        "--word-offsets-dir",
+        help="The directory containing the word offset files, one per page",
+        type=str,
+        required=True,
+    )
+    parser.add_argument(
+        "-m",
+        "--manifests-dir",
+        help="The directory containing the manifest files, one per inventory number",
+        type=str,
+        required=True,
+    )
+    parser.add_argument(
+        "-t",
+        "--type-system",
+        help="The TypeSystem.xml to use",
+        type=str,
+        required=True,
+    )
+    parser.add_argument(
+        "-o",
+        "--output-dir",
+        help="The directory to write the output files in",
+        type=str,
+    )
+    parser.add_argument(
+        "--git-commit",
+        help="The git commit to use for the provenance (will be calculated if omitted)",
+        type=str,
+    )
+    parser.add_argument(
+        "-i",
+        "--inv-nr",
+        help="Process only files from this inventory number",
+        type=str,
+    )
     return parser.parse_args()
 
 
-# def extract_web_annotations(xmi_paths: list[str], typesystem_path: str, output_dir: str):
+# def extract_web_annotations(xmi_paths: list[str], typesystem_path: str, output_dir:
+# str):
 #     if not output_dir:
 #         output_dir = "."
 #     xpf = XMIProcessorFactory(typesystem_path)
@@ -1207,10 +1371,12 @@ def export_ner_annotations(ner_annotations: list, out_path: str) -> None:
         f.write(orjson.dumps(ner_annotations))
 
 
-# def export_annotation_list(annotations: list[dict[str, object]], out_path: str, presentation_version: int = 2) -> None:
+# def export_annotation_list(annotations: list[dict[str, object]], out_path: str,
+# presentation_version: int = 2) -> None:
 #     list_id = out_path.replace("out/", f"{MANIFEST_BASE_URL}/")
 #     anno_list = {
-#         "@context": f"http://iiif.io/api/presentation/{presentation_version}/context.json"
+#         "@context": f"http://iiif.io/api/presentation/{
+#         presentation_version}/context.json"
 #     }
 #     if presentation_version == 2:
 #         anno_list["@id"] = list_id
@@ -1272,27 +1438,30 @@ class InventoryProcessingContext:
 
 
 def extract_ner_web_annotations(
-        pagexml_dir: str,
-        xmi_dir: str,
-        manifests_dir: str,
-        word_offsets_dir: str,
-        type_system_path: str,
-        output_dir: str,
-        inv_nr: str = None,
-        git_commit: str = None,
+    pagexml_dir: str,
+    xmi_dir: str,
+    manifests_dir: str,
+    word_offsets_dir: str,
+    type_system_path: str,
+    output_dir: str,
+    inv_nr: str = None,
+    git_commit: str = None,
 ) -> None:
     timespan4inventory = load_timespan_dict()
     xmi_dirs = sorted(glob.glob(f"{xmi_dir}/[0-9]*"), key=inv_nr_sort_key)
     if inv_nr is not None:
         xmi_dirs = [x for x in xmi_dirs if x.endswith(f"/{inv_nr}")]
 
-    xpf = XMIProcessorFactory(typesystem_path=type_system_path, timespan4inventory=timespan4inventory,
-                              git_commit_id=git_commit)
+    xpf = XMIProcessorFactory(
+        typesystem_path=type_system_path, timespan4inventory=timespan4inventory,
+        git_commit_id=git_commit,
+    )
 
     total.value = len(xmi_dirs)
     logger.info(f"{total.value} inventories to process...")
     run_in_parallel(output_dir, pagexml_dir, xmi_dirs, xpf, manifests_dir)
-    # run_sequentially(output_dir, pagexml_dir, plain_text_file_type, trc, xmi_dirs, xpf)
+    # run_sequentially(output_dir, pagexml_dir, plain_text_file_type, trc, xmi_dirs,
+    # xpf)
     logger.info("done!")
 
 
@@ -1304,11 +1473,11 @@ def load_timespan_dict() -> dict[str, dict[str, str]]:
 
 
 def run_in_parallel(
-        output_dir: str,
-        pagexml_dir: str,
-        xmi_dirs: list[str],
-        xpf: XMIProcessorFactory,
-        manifests_dir: str
+    output_dir: str,
+    pagexml_dir: str,
+    xmi_dirs: list[str],
+    xpf: XMIProcessorFactory,
+    manifests_dir: str,
 ) -> None:
     contexts = [
         InventoryProcessingContext(
@@ -1317,7 +1486,7 @@ def run_in_parallel(
             pagexml_dir=pagexml_dir,
             xpf=xpf,
             presentation_version=PRESENTATION_VERSION,
-            manifests_dir=manifests_dir
+            manifests_dir=manifests_dir,
         )
         for xmi_dir in xmi_dirs
     ]
@@ -1331,7 +1500,13 @@ def run_in_parallel(
     #         logger.info(f"finished {result}")
 
 
-def run_sequentially(output_dir, pagexml_dir, xmi_dirs, xpf, manifests_dir: str) -> None:
+def run_sequentially(
+    output_dir,
+    pagexml_dir,
+    xmi_dirs,
+    xpf,
+    manifests_dir: str,
+) -> None:
     start_time.value = time.perf_counter()
     for xmi_dir in xmi_dirs:
         context = InventoryProcessingContext(
@@ -1340,7 +1515,7 @@ def run_sequentially(output_dir, pagexml_dir, xmi_dirs, xpf, manifests_dir: str)
             pagexml_dir=pagexml_dir,
             xpf=xpf,
             presentation_version=PRESENTATION_VERSION,
-            manifests_dir=manifests_dir
+            manifests_dir=manifests_dir,
         )
         process_inventory(context)
         # show_progress(None)
@@ -1370,20 +1545,30 @@ def process_inventory(context: InventoryProcessingContext):
         ner_annotations = []
         page_texts = []
         manifest = load_manifest(context.manifests_dir, inv_nr)
-        manifest_item_idx, iiif_base_uri_idx, canvas_id_idx = index_manifest_items(manifest)
+        manifest_item_idx, iiif_base_uri_idx, canvas_id_idx = index_manifest_items(
+            manifest,
+        )
         htr_offset = None
         for xmi_path in xmi_paths:
             pagexml_path = get_page_xml_path(xmi_path, pagexml_dir)
-            plain_text_source = handle_page_xml(xmi_path, pagexml_path, xpf, iiif_base_uri_idx, canvas_id_idx)
-            ner_annotations, event_annotations, normalized_text, normalized_offset = handle_xmi(
-                xmi_path=xmi_path,
-                ner_annotations=ner_annotations,
-                xpf=xpf,
-                plain_text_source=plain_text_source,
-                manifest=manifest,
-                manifest_item_idx=manifest_item_idx,
-                htr_offset=htr_offset,
-                presentation_version=context.presentation_version
+            plain_text_source = handle_page_xml(
+                xmi_path,
+                pagexml_path,
+                xpf,
+                iiif_base_uri_idx,
+                canvas_id_idx,
+            )
+            ner_annotations, event_annotations, normalized_text, normalized_offset = (
+                handle_xmi(
+                    xmi_path=xmi_path,
+                    ner_annotations=ner_annotations,
+                    xpf=xpf,
+                    plain_text_source=plain_text_source,
+                    manifest=manifest,
+                    manifest_item_idx=manifest_item_idx,
+                    htr_offset=htr_offset,
+                    presentation_version=context.presentation_version,
+                )
             )
         manifest['id'] = f"{MANIFEST_BASE_URL}/{inv_nr}/{inv_nr}.json"
         store_manifest(inv_nr, manifest, export_dir)
@@ -1392,7 +1577,9 @@ def process_inventory(context: InventoryProcessingContext):
         # export_in_ttl(ner_annotations, anno_out_path)
         export_text(page_texts, text_out_path)
         toc = time.perf_counter()
-        logger.info(f"processed all xmi files from {xmi_dir} in {toc - tic:0.2f} seconds")
+        logger.info(
+            f"processed all xmi files from {xmi_dir} in {toc - tic:0.2f} seconds",
+        )
     show_progress(None)
     return xmi_dir
 
@@ -1412,10 +1599,14 @@ def _page_id(canvas_item: dict[str, Any]) -> str:
     return canvas_item["label"]["en"][0].split(" ")[0]
 
 
-def index_manifest_items(manifest: dict[str, Any]) -> tuple[dict[str, int], dict[str, str], dict[str, str]]:
+def index_manifest_items(manifest: dict[str, Any]) -> tuple[
+    dict[str, int],
+    dict[str, str],
+    dict[str, str],
+]:
     manifest_item_idx = {_page_id(item): i for i, item in enumerate(manifest["items"])}
     iiif_base_uri_idx = {_page_id(item): _iiif_base_uri(item) for item in
-                         manifest["items"]}
+        manifest["items"]}
     canvas_id_idx = {_page_id(item): item['id'] for item in manifest["items"]}
     return manifest_item_idx, iiif_base_uri_idx, canvas_id_idx
 
@@ -1436,17 +1627,21 @@ def store_manifest(inv_nr: str, manifest: dict[str, object], out_dir: str) -> No
 
 
 def handle_xmi(
-        xmi_path: str,
-        ner_annotations: list,
-        event_annotations: list,
-        xpf: XMIProcessorFactory,
-        plain_text_source: str,
-        manifest: dict[str, object],
-        manifest_item_idx: dict[str, int],
-        htr_offset: dict[str, Offset],
-        presentation_version: int = 2,
+    xmi_path: str,
+    ner_annotations: list,
+    event_annotations: list,
+    xpf: XMIProcessorFactory,
+    plain_text_source: str,
+    manifest: dict[str, object],
+    manifest_item_idx: dict[str, int],
+    htr_offset: dict[str, Offset],
+    presentation_version: int = 2,
 ) -> tuple[list[Any], list[Any], str, dict[Any, Any]]:
-    xp = xpf.get_xmi_processor(xmi_path=xmi_path, presentation_version=presentation_version, htr_offset=htr_offset)
+    xp = xpf.get_xmi_processor(
+        xmi_path=xmi_path,
+        presentation_version=presentation_version,
+        htr_offset=htr_offset,
+    )
     page_text = xp.text
     basename = get_base_name(xmi_path)
 
@@ -1463,7 +1658,8 @@ def handle_xmi(
     ea = xp.get_event_annotations()
     event_annotations.extend(ea)
 
-    # normalized_word_offsets_path = f"{out_dir}/normalized-word-offsets/{basename}.json"
+    # normalized_word_offsets_path = f"{out_dir}/normalized-word-offsets/{
+    # basename}.json"
     # xp.store_normalized_word_offsets(normalized_word_offsets_path)
 
     # entity_ids = [a['body']['id'] for a in nea if 'id' in a['body']]
@@ -1471,20 +1667,24 @@ def handle_xmi(
     # ner_annotations.extend(eva)
     inv_nr = basename_parts[-2]
     # annotation_list_path = f"out/{inv_nr}/iiif-annotations-{basename}.json"
-    # export_annotation_list(annotations=xp.get_iiif_annotations(), out_path=annotation_list_path,
+    # export_annotation_list(annotations=xp.get_iiif_annotations(),
+    # out_path=annotation_list_path,
     #                        presentation_version=presentation_version)
     manifest_items = manifest["items"]
     if basename in manifest_item_idx:
         relevant_item_index = manifest_item_idx[basename]
         manifest_items[relevant_item_index]["annotations"] = [
             {
-                "@context": f"http://iiif.io/api/presentation/{presentation_version}/context.json",
+                "@context": f"http://iiif.io/api/presentation/"
+                            f"{presentation_version}/context.json",
                 "id": f"{MANIFEST_BASE_URL}/{inv_nr}/iiif-annotations-{basename}.json",
-                "type": "AnnotationPage"
-            }
+                "type": "AnnotationPage",
+            },
         ]
     else:
-        logger.warning(f"no canvas entry found in manifest {inv_nr}.json for {basename}")
+        logger.warning(
+            f"no canvas entry found in manifest {inv_nr}.json for {basename}",
+        )
     return ner_annotations, event_annotations, page_text, xp.normalized_word_offset
 
 
@@ -1497,11 +1697,12 @@ def get_base_name(path: str):
 
 
 def handle_page_xml(
-        xmi_path: str,
-        page_xml_path: str,
-        xpf: XMIProcessorFactory,
-        iiif_base_uri_for_base_name: dict[str, str],
-        canvas_id_for_base_name: dict[str, str]) -> str:
+    xmi_path: str,
+    page_xml_path: str,
+    xpf: XMIProcessorFactory,
+    iiif_base_uri_for_base_name: dict[str, str],
+    canvas_id_for_base_name: dict[str, str],
+) -> str:
     base_name = get_base_name(xmi_path)
     # page_xml_path = get_page_xml_path(xmi_path, pagexml_dir)
     # make_transcription_annotation_page(page_xml_path)
@@ -1513,18 +1714,24 @@ def handle_page_xml(
         logger.warning(f"base_name {base_name} not found in manifest")
         iiif_base_uri = f"http://canvas-{base_name}-not-found-in-manifest"
         canvas_id = f"http://canvas-{base_name}-not-found-in-manifest"
-    text, marginalia_ranges, header_range, paragraph_ranges, word_interval_tree = gt.extract_paragraph_text(scan_doc,
-                                                                                                            iiif_base_uri=iiif_base_uri,
-                                                                                                            canvas_id=canvas_id)
+    text, marginalia_ranges, header_range, paragraph_ranges, word_interval_tree = (
+        gt.extract_paragraph_text(
+            scan_doc,
+            iiif_base_uri=iiif_base_uri,
+            canvas_id=canvas_id,
+        )
+    )
 
     plain_text = text
-    plain_text_source = f"{uf.URI_BASE_PATTERN}annotations:transcriptions:{base_name}#page-normalized"
+    plain_text_source = (
+        f"{uf.URI_BASE_PATTERN}annotations:transcriptions:{base_name}#page-normalized"
+    )
 
     md5 = hashlib.md5(plain_text.encode()).hexdigest()
     xpf.document_data[base_name] = {
         "plain_text_source": plain_text_source,
         "plain_text_md5": md5,
-        "text_intervals": list(word_interval_tree)
+        "text_intervals": list(word_interval_tree),
     }
     return plain_text_source
 
@@ -1555,7 +1762,7 @@ def main() -> None:
             type_system_path=args.type_system,
             output_dir=args.output_dir,
             inv_nr=args.inv_nr,
-            git_commit=args.git_commit
+            git_commit=args.git_commit,
         )
 
 
